@@ -1,0 +1,544 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Échiquier</title>
+<style>
+  :root {
+    --fond:#15171c; --carte:#1e2129; --bord:#2c313c; --texte:#e9ecf2; --doux:#9aa3b2;
+    --clair:#ecd9b5; --fonce:#ae8a63; --vert:#3fb96b; --rouge:#e0524a; --jaune:#f1c84b; --bleu:#5aa7ff;
+  }
+  * { box-sizing:border-box; }
+  html, body { margin:0; background:var(--fond); color:var(--texte); font:16px/1.45 -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { display:flex; align-items:center; gap:10px; padding:12px 16px; border-bottom:1px solid var(--bord); flex-wrap:wrap; }
+  header h1 { font-size:19px; margin:0; }
+  header .demo { background:#5b4a12; color:#ffe6a0; border-radius:999px; padding:2px 10px; font-size:13px; }
+  select { background:var(--carte); color:var(--texte); border:1px solid var(--bord); border-radius:8px; padding:7px 10px; font-size:15px; max-width:100%; }
+  main { display:grid; grid-template-columns:minmax(0, 600px) minmax(300px, 1fr); gap:18px; padding:16px; max-width:1180px; margin:0 auto; }
+  @media (max-width:900px) { main { grid-template-columns:1fr; padding:10px; gap:12px; } header { padding:10px; } }
+
+  /* échiquier */
+  #plateau-cadre { position:relative; width:100%; max-width:calc(100vh - 150px); min-width:min(100%, 300px); margin:0 auto; aspect-ratio:1; border-radius:8px; overflow:hidden; box-shadow:0 6px 24px rgba(0,0,0,.45); touch-action:manipulation; user-select:none; -webkit-user-select:none; }
+  #plateau { display:grid; grid-template-columns:repeat(8, 1fr); grid-template-rows:repeat(8, 1fr); width:100%; height:100%; }
+  .case { position:relative; display:flex; align-items:center; justify-content:center; cursor:pointer; }
+  .case.c { background:var(--clair); } .case.f { background:var(--fonce); }
+  .case .coord { position:absolute; font-size:clamp(9px, 1.6vw, 12px); font-weight:700; opacity:.75; pointer-events:none; }
+  .case.c .coord { color:var(--fonce); } .case.f .coord { color:var(--clair); }
+  .case .coord.col { right:3px; bottom:1px; } .case .coord.lig { left:3px; top:1px; }
+  .piece { font-size:clamp(30px, 9.2vw, 60px); line-height:1; pointer-events:none; transform:translateY(-2%); font-family:"Segoe UI Symbol","Apple Symbols","DejaVu Sans",serif; }
+  .piece.w { color:#fff; text-shadow:0 0 1px #000, 0 0 2px #000, 0 1px 2px rgba(0,0,0,.7); }
+  .piece.b { color:#1b1b1b; text-shadow:0 0 1px #fff8, 0 1px 1px rgba(255,255,255,.35); }
+  .case.joue::after { content:""; position:absolute; inset:0; background:rgba(241,200,75,.45); }
+  .case.joue.faute::after { background:rgba(224,82,74,.55); }
+  .case.joue.impr::after { background:rgba(240,150,60,.55); }
+  .case.sel::after { content:""; position:absolute; inset:0; background:rgba(90,167,255,.5); }
+  .case.echec { background:radial-gradient(circle, #ff5a4a 0%, #e0524a88 45%, transparent 75%), var(--fonce); }
+  .case.c.echec { background:radial-gradient(circle, #ff5a4a 0%, #e0524a88 45%, transparent 75%), var(--clair); }
+  .case .point { position:absolute; width:28%; height:28%; border-radius:50%; background:rgba(20,40,20,.35); pointer-events:none; z-index:2; }
+  .case .anneau { position:absolute; inset:5%; border-radius:50%; border:5px solid rgba(20,40,20,.35); pointer-events:none; z-index:2; }
+  .case .piece { position:relative; z-index:1; }
+  #fleches { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; z-index:3; }
+
+  /* navigation */
+  .nav { max-width:calc(100vh - 150px); min-width:min(100%, 300px); margin-left:auto; margin-right:auto; display:grid; grid-template-columns:repeat(4, 1fr); gap:8px; margin-top:10px; }
+  button { background:var(--carte); color:var(--texte); border:1px solid var(--bord); border-radius:10px; padding:11px 8px; font-size:16px; cursor:pointer; }
+  button:hover { border-color:#4a5263; } button:active { transform:scale(.98); }
+  button.principal { background:#244b33; border-color:#2f6b45; }
+  button:disabled { opacity:.4; cursor:default; }
+  .ligne-etat { max-width:calc(100vh - 150px); min-width:min(100%, 300px); margin-left:auto; margin-right:auto; display:flex; justify-content:space-between; align-items:center; margin-top:8px; color:var(--doux); font-size:14px; gap:8px; }
+
+  /* panneau */
+  .carte { background:var(--carte); border:1px solid var(--bord); border-radius:12px; padding:14px; margin-bottom:12px; }
+  .carte h2 { font-size:16px; margin:0 0 8px; }
+  #coup-actuel { font-size:18px; font-weight:700; }
+  #explication { margin-top:6px; color:var(--texte); }
+  #explication .doux { color:var(--doux); }
+  .legende { display:flex; gap:14px; flex-wrap:wrap; font-size:13px; color:var(--doux); margin-top:8px; }
+  .legende span::before { content:""; display:inline-block; width:12px; height:12px; border-radius:3px; margin-right:5px; vertical-align:-1px; background:var(--k); }
+  #coups { display:grid; grid-template-columns:2.2em 1fr 1fr; gap:2px 6px; max-height:260px; overflow:auto; font-size:15px; }
+  #coups .num { color:var(--doux); text-align:right; padding:3px 0; }
+  #coups .cp { padding:3px 6px; border-radius:6px; cursor:pointer; }
+  #coups .cp:hover { background:#2a2f3a; }
+  #coups .cp.actif { background:#3a4256; font-weight:700; }
+  #coups .cp.faute { color:#ff8a80; }
+  #coups .cp.cle::after { content:" ⭐"; }
+  #moments button { display:block; width:100%; text-align:left; margin-bottom:6px; }
+
+  /* essai */
+  #essai { display:none; border-color:#2f6b45; }
+  #essai.on { display:block; }
+  body.vide .nav, body.vide #frise, body.vide #carte-coups, body.vide .ligne-etat, body.vide .legende,
+  body.mode-exo .nav, body.mode-exo #frise, body.mode-exo .legende, body.mode-exo #carte-coups { display:none; }
+  #essai .question { font-size:17px; font-weight:700; }
+  #essai .verdict { margin-top:8px; padding:10px; border-radius:8px; display:none; }
+  #essai .verdict.bon { display:block; background:#1d3a28; border:1px solid #2f6b45; }
+  #essai .verdict.non { display:block; background:#3a1f1d; border:1px solid #6b2f2a; }
+  #essai .verdict.info { display:block; background:#262a33; border:1px solid var(--bord); }
+  #essai .actions { display:flex; gap:8px; margin-top:10px; flex-wrap:wrap; }
+  #essai .actions button { flex:1; min-width:120px; }
+  .pied { color:var(--doux); font-size:12px; text-align:center; padding:8px 16px 20px; }
+  #coups .cp.impr { color:#ffb067; }
+  #coups .cp.moi { font-weight:600; }
+  /* frise de la partie */
+  #frise { position:relative; height:30px; margin:10px auto 0; max-width:calc(100vh - 150px); min-width:min(100%, 300px); background:#232733; border-radius:8px; cursor:pointer; }
+  #frise .rep { position:absolute; top:4px; width:10px; height:22px; margin-left:-5px; border-radius:3px; border:1px solid #0006; }
+  #frise .rep.gaffe { background:var(--rouge); } #frise .rep.impr { background:#f0963c; height:14px; top:8px; } #frise .rep.mat { background:#a66bff; }
+  #frise .rep.essai { box-shadow:0 0 0 2px #fff8; }
+  #frise .curseur { position:absolute; top:0; bottom:0; width:2px; background:#fff; pointer-events:none; }
+  .legende span.ronde::before { border-radius:50%; }
+  .info-partie { color:var(--doux); font-size:14px; margin-bottom:6px; }
+  .mots { font-size:17px; }
+  .suite li { margin:3px 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="titre">♞ Échiquier</h1>
+  <select id="choix-partie" aria-label="Choisir une partie"></select>
+  <select id="choix-exo" aria-label="Exercices du coach"></select>
+  <button id="b-charger" style="display:none;padding:6px 10px;font-size:14px" title="Charger un fichier de données">📂 Mes données</button>
+  <input id="fichier" type="file" accept=".js,.json" multiple hidden>
+</header>
+
+<main>
+  <section>
+    <div id="plateau-cadre">
+      <div id="plateau"></div>
+      <svg id="fleches" viewBox="0 0 8 8" aria-hidden="true">
+        <defs>
+          <marker id="pointe" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="2.6" markerHeight="2.6" markerUnits="strokeWidth" orient="auto">
+            <path d="M0,0 L10,5 L0,10 z" fill="#3fb96b" stroke="#0d3b1f" stroke-width=".6"/>
+          </marker>
+        </defs>
+        <g id="calque-fleches"></g>
+      </svg>
+    </div>
+    <div class="nav">
+      <button id="b-debut" title="Début de la partie">⏮</button>
+      <button id="b-prec" title="Coup précédent (flèche gauche)">◀ Préc.</button>
+      <button id="b-suiv" class="principal" title="Coup suivant (flèche droite)">Suiv. ▶</button>
+      <button id="b-fin" title="Fin de la partie">⏭</button>
+    </div>
+    <div id="frise" title="Frise de la partie : touche un repère pour t'y rendre"></div>
+    <div class="ligne-etat">
+      <span id="position-texte"></span>
+      <button id="b-tourner" style="padding:6px 10px;font-size:14px" title="Retourner l'échiquier">⇅ Tourner</button>
+    </div>
+  </section>
+
+  <section>
+    <div class="carte" id="essai">
+      <div class="question" id="essai-question"></div>
+      <div style="color:var(--doux);margin-top:4px">Touche une pièce, puis la case où tu veux l'emmener.</div>
+      <div class="verdict" id="essai-verdict"></div>
+      <div class="actions" id="essai-actions"></div>
+    </div>
+
+    <div class="carte">
+      <div class="info-partie" id="info-partie"></div>
+      <div id="coup-actuel"></div>
+      <div id="explication"></div>
+      <div class="legende">
+        <span style="--k:#e0524a">gaffe</span>
+        <span style="--k:#f0963c">imprécision</span>
+        <span style="--k:#a66bff">mat manqué</span>
+        <span style="--k:#3fb96b">meilleur coup</span>
+      </div>
+    </div>
+
+    <div class="carte" id="carte-coups">
+      <h2>📜 Coups de la partie</h2>
+      <div id="coups"></div>
+    </div>
+  </section>
+</main>
+<div class="pied">Fonctionne hors ligne. <span id="pied-analyse"></span>Règles des coups : chess.js (licence BSD-2, copie locale dans lib/). Les données restent sur cet appareil.</div>
+
+<script src="lib/chess.js"></script>
+<script src="data/donnees.js"></script>
+<script>
+"use strict";
+const { Chess } = window.ChessLib;
+let D = null, ERREURS = new Map(), EXOS = [], COACH = "", JOUEUR = "";
+const $ = id => document.getElementById(id);
+const GLYPHE = { k:"♚", q:"♛", r:"♜", b:"♝", n:"♞", p:"♟" };
+const PIECE = { k:["roi","m"], q:["dame","f"], r:["tour","f"], b:["fou","m"], n:["cavalier","m"], p:["pion","m"] };
+
+// notation française : C cavalier, F fou, T tour, D dame, R roi
+const fr = san => String(san).replace(/[NBRQK]/g, l => ({ N:"C", B:"F", R:"T", Q:"D", K:"R" }[l]));
+// textes du coach : la notation entre parenthèses passe en français
+const frTexte = t => String(t || "").replace(/\(([NBRQK]?[a-h]?[1-8]?x?[a-h][1-8](=[NBRQ])?[+#]?|O-O(-O)?[+#]?)\)/g, (m, s) => "(" + fr(s) + ")");
+const echapper = s => String(s).replace(/[&<>"]/g, ch => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" }[ch]));
+const pions = cp => { const n = Math.round(Math.abs(cp) / 100); return n <= 1 ? "1 pion" : n + " pions"; };
+
+let partie = null, pos = [], ply = 0, sens = "w", essai = null, exo = null;
+const moiCouleur = () => exo ? exo.camp : partie.camp === "black" ? "b" : "w";
+
+/* ---------- un coup dit en mots (même style que les textes du coach) ---------- */
+function enMots(c) {
+  const moi = c.color === moiCouleur();
+  const poss = (estMoi, g) => estMoi ? (g === "f" ? "ta" : "ton") : (g === "f" ? "sa" : "son");
+  let s;
+  if (c.flags.includes("k") || c.flags.includes("q")) s = (moi ? "tu fais le " : "il fait le ") + (c.flags.includes("q") ? "grand roque" : "petit roque");
+  else {
+    const [nom, g] = PIECE[c.piece];
+    s = `${poss(moi, g)} ${nom} de ${c.from} va en ${c.to}`;
+    if (c.captured) s += ` et prend ${PIECE[c.captured][1] === "f" ? "la" : "le"} ${PIECE[c.captured][0]}`;
+    if (c.promotion) s += `, et devient ${PIECE[c.promotion][1] === "f" ? "une" : "un"} ${PIECE[c.promotion][0]}`;
+  }
+  if (c.san.endsWith("#")) s += " : échec et mat";
+  else if (c.san.endsWith("+")) s += " (échec)";
+  return s.charAt(0).toUpperCase() + s.slice(1) + ` (${fr(c.san)})`;
+}
+function jouerUci(jeu, uci) { return jeu.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] || "q" }); }
+
+/* ---------- chargement d'une partie ---------- */
+function chargerPartie(p) {
+  partie = p; pos = []; essai = null; $("essai").classList.remove("on");
+  const jeu = new Chess();
+  pos.push({ fen: jeu.fen(), coup: null, d: null });
+  for (const d of p.coups) {
+    let c; try { c = jouerUci(jeu, d.uci); } catch (e) { console.warn("Coup illisible", p.id, d.ply, d.uci); break; }
+    pos.push({ fen: jeu.fen(), coup: c, d });
+  }
+  sens = moiCouleur(); ply = 0;
+  infoPartie(p);
+  dessinerCoups(); dessinerFrise(); afficher();
+}
+function infoPartie(p = partie) {
+  const res = { win: "gagnée", loss: "perdue", draw: "nulle" }[p.resultat] || p.resultat;
+  $("info-partie").textContent = `${dateFr(p.date)} · partie ${res} · tu as les ${p.camp === "white" ? "Blancs" : "Noirs"} · toi ${p.mon_classement ?? "?"}, adversaire ${p.classement_adversaire ?? "classement inconnu"}`;
+}
+function dateFr(d) { const m = /^(\d{4})-(\d\d)-(\d\d)(?: (\d\d:\d\d))?/.exec(d || ""); return m ? `${m[3]}/${m[2]}/${m[1]}${m[4] ? " " + m[4] : ""}` : (d || ""); }
+const classeDe = d => !d || !d.moi ? "" : (d.tags || []).includes("mat_manque") ? "mat" : d.classe === "gaffe" ? "gaffe" : d.classe === "imprecision" ? "impr" : "";
+
+/* ---------- dessin de l'échiquier ---------- */
+function casesOrdre() { const r = []; for (let l = 7; l >= 0; l--) for (let c = 0; c < 8; c++) r.push("abcdefgh"[c] + (l + 1)); return sens === "w" ? r : r.reverse(); }
+function centre(sq) { const c = sq.charCodeAt(0) - 97, l = +sq[1] - 1; return sens === "w" ? [c + .5, 7 - l + .5] : [7 - c + .5, l + .5]; }
+function dessinerPlateau(fen, o = {}) {
+  const jeu = new Chess(fen), html = [];
+  const roiEchec = jeu.inCheck() ? jeu.findPiece({ type: "k", color: jeu.turn() })[0] : null;
+  casesOrdre().forEach((sq, idx) => {
+    const c = sq.charCodeAt(0) - 97, l = +sq[1] - 1, cls = ["case", (c + l) % 2 ? "c" : "f"];
+    if (o.joue && (sq === o.joue.from || sq === o.joue.to)) cls.push("joue", o.ton || "");
+    if (o.sel === sq) cls.push("sel");
+    if (sq === roiEchec) cls.push("echec");
+    const p = jeu.get(sq);
+    let inner = p ? `<span class="piece ${p.color}">${GLYPHE[p.type]}\uFE0E</span>` : "";
+    if (o.cibles && o.cibles.includes(sq)) inner += p ? `<span class="anneau"></span>` : `<span class="point"></span>`;
+    if (idx >= 56) inner += `<span class="coord col">${sq[0]}</span>`;
+    if (idx % 8 === 0) inner += `<span class="coord lig">${sq[1]}</span>`;
+    html.push(`<div class="${cls.join(" ")}" data-sq="${sq}">${inner}</div>`);
+  });
+  $("plateau").innerHTML = html.join("");
+  const g = $("calque-fleches"); g.innerHTML = "";
+  for (const f of o.fleches || []) {
+    const [x1, y1] = centre(f.from), [x2, y2] = centre(f.to), r = .2 / Math.hypot(x2 - x1, y2 - y1);
+    g.insertAdjacentHTML("beforeend", `<line x1="${x1}" y1="${y1}" x2="${x2 - (x2 - x1) * r}" y2="${y2 - (y2 - y1) * r}" stroke="#3fb96b" stroke-width=".22" stroke-linecap="round" opacity=".9" marker-end="url(#pointe)"/>`);
+  }
+}
+const flecheUci = u => u ? { from: u.slice(0, 2), to: u.slice(2, 4) } : null;
+function numero(i) { const c = pos[i].coup; return c ? (c.color === "w" ? `${Math.ceil(i / 2)}.` : `${Math.ceil(i / 2)}…`) : ""; }
+
+/* ---------- écran 1 : rejouer ---------- */
+function afficher() {
+  if (essai) return afficherEssai();
+  const p = pos[ply], c = p.coup, d = p.d, k = classeDe(d);
+  const fleches = [];
+  let ex = "";
+  if (!c) ex = `<div style="color:var(--doux)">Appuie sur « Suiv. » pour avancer coup par coup. Les repères de la frise montrent tes fautes : touche-en un.</div>`;
+  else {
+    ex = `<div class="mots">${numero(ply)} ${echapper(enMots(c))}</div>`;
+    if (d && d.moi) {
+      const e2 = ERREURS.get(`${partie.id}-${ply}`); // analyse revérifiée (0,5 s) : prioritaire
+      if (k && d.meilleur_uci && d.meilleur_uci !== d.uci) {
+        const bu = e2 ? e2.meilleur.uci : d.meilleur_uci, perte = e2 && e2.perte_cp != null ? e2.perte_cp : d.perte_cp;
+        fleches.push(flecheUci(bu));
+        let mieux = e2 ? e2.meilleur.san : d.meilleur_san;
+        try { mieux = enMots(jouerUci(new Chess(pos[ply - 1].fen), bu)); } catch (e) {}
+        const quoi = k === "mat" ? "Mat manqué" : k === "gaffe" ? "Gaffe" : "Imprécision";
+        ex += `<div style="margin-top:8px"><b>${quoi}</b> : ce coup perd environ ${pions(perte)} par rapport au meilleur.</div>`;
+        if (k === "mat" && d.mat_avant_moi > 0) ex += `<div>Tu avais un mat en ${d.mat_avant_moi} coup${d.mat_avant_moi > 1 ? "s" : ""}.</div>`;
+        ex += `<div style="margin-top:4px">🟢 Il fallait : ${echapper(mieux.charAt(0).toLowerCase() + mieux.slice(1))} (flèche verte).</div>`;
+        if (e2 && d.meilleur_uci !== bu && (e2.coups_acceptes_uci || []).includes(d.meilleur_uci)) { try { const a = enMots(jouerUci(new Chess(pos[ply - 1].fen), d.meilleur_uci)); ex += `<div>Aussi bon : ${echapper(a.charAt(0).toLowerCase() + a.slice(1))}.</div>`; } catch (e) {} }
+      } else if (d.classe === "ok") ex += `<div style="color:var(--doux);margin-top:6px">Bon coup.</div>`;
+      if (d.temps_passe_s != null) ex += `<div style="color:var(--doux);font-size:14px;margin-top:4px">⏱ Tu as réfléchi ${Math.round(d.temps_passe_s)} s.</div>`;
+      const err = ERREURS.get(`${partie.id}-${ply}`);
+      if (err) ex += `<div style="margin-top:10px"><button class="principal" onclick="lancerEssai('${err.id}')">🎯 Essaie ton coup à cet endroit</button></div>`;
+    }
+  }
+  dessinerPlateau(p.fen, { joue: c, ton: k === "gaffe" || k === "mat" ? "faute" : k === "impr" ? "impr" : "", fleches });
+  $("coup-actuel").textContent = "";
+  $("explication").innerHTML = ex;
+  majNav(`Coup ${Math.ceil(ply / 2)} · ${ply}/${pos.length - 1} demi-coups`);
+  document.querySelectorAll("#coups .cp").forEach(e => e.classList.toggle("actif", +e.dataset.i === ply));
+  const actif = document.querySelector("#coups .cp.actif"); if (actif) actif.scrollIntoView({ block: "nearest" });
+  $("frise").querySelector(".curseur").style.left = (ply / Math.max(1, pos.length - 1) * 100) + "%";
+}
+function majNav(t) {
+  $("position-texte").textContent = t;
+  $("b-debut").disabled = $("b-prec").disabled = ply === 0;
+  $("b-suiv").disabled = $("b-fin").disabled = ply === pos.length - 1;
+}
+function dessinerCoups() {
+  const h = [];
+  for (let i = 1; i < pos.length; i += 2) {
+    h.push(`<div class="num">${(i + 1) / 2}.</div>`);
+    for (const k of [i, i + 1]) {
+      if (k >= pos.length) { h.push("<div></div>"); continue; }
+      const kl = classeDe(pos[k].d);
+      const cls = ["cp", pos[k].d && pos[k].d.moi ? "moi" : "", kl === "gaffe" || kl === "mat" ? "faute" : kl === "impr" ? "impr" : ""];
+      h.push(`<div class="${cls.join(" ")}" data-i="${k}">${fr(pos[k].coup.san)}</div>`);
+    }
+  }
+  $("coups").innerHTML = h.join("");
+}
+function dessinerFrise() {
+  const n = Math.max(1, pos.length - 1), h = [];
+  for (let i = 1; i < pos.length; i++) {
+    const k = classeDe(pos[i].d); if (!k) continue;
+    const err = ERREURS.has(`${partie.id}-${i}`);
+    const nom = { mat: "mat manqué", gaffe: "gaffe", impr: "imprécision" }[k];
+    h.push(`<div class="rep ${k}${err ? " essai" : ""}" data-i="${i}" style="left:${i / n * 100}%" title="Coup ${Math.ceil(i / 2)} : ${nom}${err ? " (à essayer)" : ""}"></div>`);
+  }
+  $("frise").innerHTML = h.join("") + `<div class="curseur"></div>`;
+}
+
+/* ---------- écran 2 : essaie ton coup (erreurs revérifiées fournies dans les données) ---------- */
+function lancerEssai(id) {
+  const e = ERREURS.get(id); if (!e) return;
+  if (!partie || partie.id !== e.partie) { const i = D.parties.findIndex(p => p.id === e.partie); if (i >= 0) { $("choix-partie").value = i; chargerPartie(D.parties[i]); } }
+  ply = e.ply - 1;
+  essai = { e, jeu: new Chess(e.fen), choisi: null, fini: false, fleches: [], etape: 0, suite: null };
+  const carte = $("essai"); carte.classList.add("on");
+  $("essai-question").textContent = `🎯 Coup ${e.numero} : tu joues les ${e.camp === "w" ? "Blancs" : "Noirs"}. Trouve un meilleur coup que dans ta partie.`;
+  verdict("", ""); actionsEssai();
+  if (window.innerWidth < 900) { $("plateau-cadre").before(carte); carte.scrollIntoView({ behavior: "smooth", block: "start" }); }
+  else $("info-partie").closest("section").prepend(carte);
+  afficherEssai();
+}
+function quitterEssai() { essai = null; $("essai").classList.remove("on"); afficher(); }
+function verdict(cls, html) { const v = $("essai-verdict"); v.className = "verdict " + cls; v.innerHTML = html; }
+function actionsEssai() {
+  const e = essai, b = [];
+  if (!e.fini) b.push(`<button onclick="montrerSolution()">👀 Solution</button>`);
+  else {
+    const s = (e.e.suite_meilleure || []).slice(0, 4);
+    if (s.length) b.push(`<button class="principal" onclick="voirSuite('bonne')">▶ Voir la suite (${Math.min(s.length, 4)} coups)</button>`);
+    if ((e.e.reponse_adverse_au_coup_joue || []).length) b.push(`<button onclick="voirSuite('partie')">❓ Ce que l'adversaire répond à ton coup</button>`);
+  }
+  b.push(`<button onclick="quitterEssai()">↩ Revenir à la partie</button>`);
+  $("essai-actions").innerHTML = b.join("");
+}
+function afficherEssai() {
+  const e = essai, cibles = e.choisi ? e.jeu.moves({ square: e.choisi, verbose: true }).map(m => m.to) : [];
+  const dernier = e.jeu.history({ verbose: true }).slice(-1)[0] || pos[ply].coup;
+  dessinerPlateau(e.jeu.fen(), { sel: e.choisi, cibles, joue: dernier, fleches: e.fleches });
+  $("coup-actuel").textContent = "";
+  $("explication").innerHTML = `<div style="color:var(--doux)">Position juste avant ton coup ${e.e.numero} dans la partie du ${dateFr(partie.date)}.</div>`;
+  majNav(`Essaie ton coup · coup ${e.e.numero}`);
+}
+function toucherCase(sq) {
+  const e = exo || essai; if (!e || e.fini) return;
+  if (e.choisi) { const m = e.jeu.moves({ square: e.choisi, verbose: true }).find(m => m.to === sq); if (m) return exo ? jouerExo(m) : jouerEssai(m); }
+  const p = e.jeu.get(sq);
+  e.choisi = p && p.color === e.jeu.turn() && e.choisi !== sq ? sq : null;
+  exo ? afficherExo() : afficherEssai();
+}
+function jouerEssai(m) {
+  const e = essai, x = e.e, coup = e.jeu.move({ from: m.from, to: m.to, promotion: "q" });
+  const uci = coup.from + coup.to + (coup.promotion || "");
+  e.choisi = null;
+  const meilleur = x.meilleur.uci === uci, accepte = (x.coups_acceptes_uci || []).includes(uci), joue = x.coup_joue && x.coup_joue.uci === uci;
+  if (meilleur || accepte) {
+    e.fini = true; e.fleches = meilleur ? [] : [flecheUci(x.meilleur.uci)];
+    verdict("bon", (meilleur ? `✅ <b>C'est le meilleur coup !</b>` : `👍 <b>C'est correct aussi.</b> Le meilleur était : ${echapper(frTexte(x.meilleur.texte))} (flèche verte).`) + `<br>${echapper(enMots(coup))}.` + explicationBas());
+    e.jeu.undo(); if (meilleur) e.fleches = [flecheUci(uci)];
+  } else {
+    verdict("non", joue
+      ? `❌ <b>Pas bon : c'est le coup joué dans ta partie.</b> Il perd environ ${pions(x.perte_cp)}. Essaie autre chose.`
+      : `🤔 <b>${echapper(enMots(coup))}</b> : ce coup n'est pas dans ma liste des bons coups. Essaie encore, ou regarde la solution.`);
+    setTimeout(() => { if (essai === e && !e.fini) { e.jeu.undo(); afficherEssai(); } }, 1200);
+  }
+  actionsEssai(); afficherEssai();
+}
+function explicationBas() {
+  const x = essai.e; let t = "";
+  if (x.meilleur.mat_en > 0) t += `<br>Avec le bon coup, tu as un mat en ${x.meilleur.mat_en}.`;
+  if (x.explication_fr) t += `<div style="margin-top:6px">${echapper(frTexte(x.explication_fr))}</div>`;
+  return t;
+}
+function montrerSolution() {
+  const e = essai, x = e.e; e.fini = true; e.choisi = null; e.fleches = [flecheUci(x.meilleur.uci)];
+  verdict("info", `👀 Le bon coup : <b>${echapper(frTexte(x.meilleur.texte))}</b> (flèche verte).` + explicationBas());
+  actionsEssai(); afficherEssai();
+}
+function voirSuite(quoi) {
+  const e = essai, x = e.e;
+  const liste = quoi === "bonne" ? (x.suite_meilleure || []).slice(0, 4) : [x.coup_joue, ...(x.reponse_adverse_au_coup_joue || [])].slice(0, 4);
+  if (e.suite !== quoi) { e.suite = quoi; e.etape = 0; e.jeu = new Chess(x.fen); e.fleches = []; e.lignes = []; }
+  if (e.etape >= liste.length) { e.suite = null; return voirSuite(quoi); }   // recommencer
+  const c = liste[e.etape++];
+  try { jouerUci(e.jeu, c.uci); } catch (err) {}
+  e.lignes.push(frTexte(c.texte));
+  const titre = quoi === "bonne" ? "▶ La suite avec le bon coup" : "❓ Ta partie : ton coup, puis la réponse de l'adversaire";
+  const fin = e.etape >= liste.length ? `<div style="color:var(--doux);margin-top:4px">Fin de la suite. Appuie encore pour recommencer.</div>` : `<div style="color:var(--doux);margin-top:4px">Appuie encore pour le coup suivant.</div>`;
+  verdict("info", `<b>${titre}</b><ol class="suite">${e.lignes.map(l => `<li>${echapper(l)}</li>`).join("")}</ol>${fin}`);
+  afficherEssai();
+}
+
+/* ---------- exercices fournis par le coach (puzzles) : affichés dans son ordre, aucun choix ici ---------- */
+function partieDeUrl(u) { const m = /(\d{6,})\D*$/.exec(u || ""); return m ? (D.parties || []).find(p => p.id === m[1]) : null; }
+function lancerExo(i) {
+  const x = EXOS[i]; if (!x) return;
+  essai = null;
+  const jeu = new Chess(x.fen);
+  exo = { i, x, jeu, camp: jeu.turn(), etape: 0, choisi: null, fini: false, fleches: [], lignes: [], indice: false };
+  sens = exo.camp; $("choix-exo").value = i; document.body.classList.add("mode-exo");
+  const carte = $("essai"); carte.classList.add("on");
+  const quoi = x.typ === "punir" ? "Ton adversaire vient de faire une faute : punis-la." : "Trouve le meilleur coup.";
+  $("essai-question").textContent = `🧩 Exercice ${i + 1} sur ${EXOS.length} · tu joues les ${exo.camp === "w" ? "Blancs" : "Noirs"}. ${quoi}`;
+  verdict("", ""); actionsExo();
+  if (window.innerWidth < 900) { $("plateau-cadre").before(carte); carte.scrollIntoView({ behavior: "smooth", block: "start" }); }
+  else $("info-partie").closest("section").prepend(carte);
+  afficherExo();
+}
+function quitterExo() { if (!partie) return; exo = null; $("choix-exo").value = ""; document.body.classList.remove("mode-exo"); infoPartie(); $("essai").classList.remove("on"); sens = moiCouleur(); afficher(); }
+function actionsExo() {
+  const e = exo, b = [];
+  if (!e.fini) {
+    if (e.x.hint && !e.indice) b.push(`<button onclick="exo.indice=true;majVerdictExo();actionsExo()">💡 Indice</button>`);
+    b.push(`<button onclick="solutionExo()">👀 Solution</button>`);
+  }
+  if (e.i + 1 < EXOS.length) b.push(`<button class="${e.fini ? "principal" : ""}" onclick="lancerExo(${e.i + 1})">⏭ Exercice suivant</button>`);
+  if (partie) b.push(`<button onclick="quitterExo()">↩ Revenir à la partie</button>`);
+  $("essai-actions").innerHTML = b.join("");
+}
+function majVerdictExo(entete, cls) {
+  const e = exo;
+  const lignes = e.lignes.length ? `<ol class="suite">${e.lignes.map(l => `<li>${echapper(l)}</li>`).join("")}</ol>` : "";
+  const ind = e.indice && !e.fini ? `<div>💡 Indice ${deCoach()} : ${echapper(e.x.hint)}</div>` : "";
+  const html = (entete || "") + lignes + ind;
+  verdict(html ? (cls || "info") : "", html);
+}
+function afficherExo() {
+  const e = exo, cibles = e.choisi ? e.jeu.moves({ square: e.choisi, verbose: true }).map(m => m.to) : [];
+  dessinerPlateau(e.jeu.fen(), { sel: e.choisi, cibles, joue: e.jeu.history({ verbose: true }).slice(-1)[0], fleches: e.fleches });
+  const p = partieDeUrl(e.x.url);
+  if (p) infoPartie(p); else $("info-partie").textContent = "";
+  let t = `Exercice préparé par ${COACH || "ton coach"}`;
+  if (p) t += `, tiré de ta partie du ${dateFr(p.date)}`;
+  if (e.x.coup) t += ` (coup ${e.x.coup})`;
+  t += ".";
+  if (e.x.joue) t += ` Dans la partie, tu avais joué ${e.x.joue}.`;
+  $("coup-actuel").textContent = "";
+  $("explication").innerHTML = `<div style="color:var(--doux)">${echapper(t)}</div>`;
+  majNav(`Exercice ${e.i + 1} / ${EXOS.length}`);
+}
+function jouerExo(m) {
+  const e = exo, attendu = (e.x.uci || [])[e.etape];
+  const coup = e.jeu.move({ from: m.from, to: m.to, promotion: (attendu && attendu[4]) || "q" });
+  const uci = coup.from + coup.to + (coup.promotion || "");
+  e.choisi = null; e.fleches = [];
+  if (uci === attendu || (attendu && uci === attendu.slice(0, 4) + (coup.promotion || ""))) {
+    e.lignes.push(enMots(coup)); e.etape++;
+    const rep = e.x.uci[e.etape];
+    if (rep) {
+      try { const r = jouerUci(e.jeu, rep); e.lignes.push(enMots(r)); e.etape++; } catch (err) {}
+    }
+    if (e.etape >= e.x.uci.length) { e.fini = true; majVerdictExo(`✅ <b>Bravo, c'est la solution ${deCoach()} !</b>`, "bon"); }
+    else majVerdictExo(`👍 <b>Bon coup !</b> L'adversaire a répondu. Continue : à toi de jouer.`, "bon");
+  } else {
+    majVerdictExo(`🤔 <b>${echapper(enMots(coup))}</b> : ce n'est pas le coup de la solution ${deCoach()}. Essaie encore, ou demande l'indice.`, "non");
+    setTimeout(() => { if (exo === e && !e.fini) { e.jeu.undo(); afficherExo(); } }, 1200);
+  }
+  actionsExo(); afficherExo();
+}
+function solutionExo() {
+  const e = exo, attendu = e.x.uci[e.etape]; if (!attendu) return;
+  const c = new Chess(e.jeu.fen()); let mots = attendu;
+  try { mots = enMots(jouerUci(c, attendu)); } catch (err) {}
+  e.fleches = [flecheUci(attendu)];
+  majVerdictExo(`👀 Le coup de la solution : <b>${echapper(mots)}</b> (flèche verte). Joue-le pour continuer.`, "info");
+  actionsExo(); afficherExo();
+}
+
+/* ---------- commandes ---------- */
+function aller(i) { if (exo) quitterExo(); if (essai) quitterEssai(); ply = Math.max(0, Math.min(pos.length - 1, i)); afficher(); }
+$("b-debut").onclick = () => aller(0);
+$("b-prec").onclick = () => aller(ply - 1);
+$("b-suiv").onclick = () => aller(ply + 1);
+$("b-fin").onclick = () => aller(pos.length - 1);
+$("b-tourner").onclick = () => { sens = sens === "w" ? "b" : "w"; exo ? afficherExo() : essai ? afficherEssai() : afficher(); };
+$("coups").onclick = ev => { const t = ev.target.closest(".cp"); if (t) aller(+t.dataset.i); };
+$("plateau").onclick = ev => { const t = ev.target.closest(".case"); if (t && (essai || exo)) toucherCase(t.dataset.sq); };
+$("frise").onclick = ev => {
+  const r = ev.target.closest(".rep");
+  if (r) { const i = +r.dataset.i, id = `${partie.id}-${i}`; return ERREURS.has(id) ? lancerEssai(id) : aller(i); }
+  const b = $("frise").getBoundingClientRect(); aller(Math.round((ev.clientX - b.left) / b.width * (pos.length - 1)));
+};
+document.addEventListener("keydown", ev => {
+  if (ev.target.tagName === "SELECT") return;
+  if (ev.key === "ArrowLeft") aller(ply - 1); else if (ev.key === "ArrowRight") aller(ply + 1);
+  else if (ev.key === "Home") aller(0); else if (ev.key === "End") aller(pos.length - 1);
+});
+
+const deCoach = () => COACH ? `de ${COACH}` : "du coach";
+const sel = $("choix-partie"), selExo = $("choix-exo");
+sel.onchange = () => { if (exo) quitterExo(); chargerPartie(D.parties[+sel.value]); };
+selExo.onchange = () => selExo.value === "" ? quitterExo() : lancerExo(+selExo.value);
+
+/* ---------- démarrage : données jointes (data/donnees.js) ou fichier choisi sur l'appareil ---------- */
+function demarrer(donnees) {
+  D = donnees; ERREURS = new Map((D.erreurs || []).map(e => [e.id, e])); EXOS = D.puzzles || [];
+  COACH = D.coach || ""; JOUEUR = D.joueur || "";
+  $("titre").textContent = "♞ Échiquier" + (JOUEUR ? " de " + JOUEUR : ""); document.title = $("titre").textContent.slice(2);
+  $("pied-analyse").textContent = COACH ? `Analyse fournie par ${COACH}. ` : "";
+  document.body.classList.remove("vide");
+  const ordre = (D.parties || []).map((p, i) => i).reverse();   // la plus récente en premier
+  sel.innerHTML = ordre.map(i => { const p = D.parties[i], r = { win: "✅ gagnée", loss: "❌ perdue", draw: "➖ nulle" }[p.resultat] || p.resultat;
+    return `<option value="${i}">${dateFr(p.date)} · ${r} · ${p.camp === "white" ? "Blancs" : "Noirs"} · adv. ${p.classement_adversaire ?? "?"}</option>`; }).join("");
+  selExo.innerHTML = `<option value="">🧩 Exercices ${deCoach()} (${EXOS.length})</option>` + EXOS.map((x, i) => `<option value="${i}">Exercice ${i + 1} · ${x.typ === "punir" ? "punir" : "trouver"} · ${x.trait || ""}</option>`).join("");
+  sel.style.display = ordre.length ? "" : "none"; selExo.style.display = EXOS.length ? "" : "none";
+  if (ordre.length) chargerPartie(D.parties[ordre[0]]); else if (EXOS.length) lancerExo(0);
+}
+function videAccueil(msg) {
+  document.body.classList.add("vide"); sel.style.display = selExo.style.display = "none";
+  dessinerPlateau(new Chess().fen(), {});
+  $("info-partie").textContent = "";
+  $("explication").innerHTML = `<div class="mots">Bienvenue !</div><div style="margin-top:8px">Charge ton fichier de données (<b>donnees.js</b>, ou les fichiers .json du coach) pour rejouer tes parties et faire tes exercices.</div>` +
+    `<div style="margin-top:10px"><button class="principal" onclick="$('fichier').click()">📂 Choisir mes données</button></div>` +
+    `<div style="color:var(--doux);margin-top:8px;font-size:14px">Le fichier reste sur cet appareil : rien n'est envoyé sur internet.${msg ? "<br>" + echapper(msg) : ""}</div>`;
+}
+// mémoire de l'appareil (IndexedDB) pour ne pas recharger le fichier à chaque visite
+function base() { return new Promise((ok, ko) => { const r = indexedDB.open("echiquier", 1); r.onupgradeneeded = () => r.result.createObjectStore("d"); r.onsuccess = () => ok(r.result); r.onerror = () => ko(r.error); }); }
+async function memoire(val) {
+  const db = await base(); return new Promise((ok, ko) => { const t = db.transaction("d", val === undefined ? "readonly" : "readwrite"), st = t.objectStore("d");
+    const r = val === undefined ? st.get("donnees") : st.put(val, "donnees"); r.onsuccess = () => ok(r.result); r.onerror = () => ko(r.error); });
+}
+const CLE_FICHIER = { "games.json": "parties", "mistakes.json": "erreurs", "metrics.json": "mesures", "puzzles.json": "puzzles", "profile.json": "profil", "notes.json": "notes" };
+$("fichier").onchange = async ev => {
+  try {
+    let d = {};
+    for (const f of ev.target.files) {
+      let t = await f.text();
+      if (/\.js$/i.test(f.name)) { t = t.slice(t.indexOf("{"), t.lastIndexOf("}") + 1); Object.assign(d, JSON.parse(t)); }
+      else { const k = CLE_FICHIER[f.name.toLowerCase()]; if (k) d[k] = JSON.parse(t); }
+    }
+    if (!(d.parties || []).length && !(d.puzzles || []).length) throw new Error("Aucune partie ni exercice dans ce fichier.");
+    try { await memoire(d); } catch (e) {}
+    demarrer(d);
+  } catch (e) { videAccueil("Fichier illisible : " + e.message); }
+  ev.target.value = "";
+};
+$("b-charger").onclick = () => $("fichier").click();
+if (window.ECHECS_DONNEES) demarrer(window.ECHECS_DONNEES);
+else {
+  $("b-charger").style.display = "";
+  videAccueil();
+  memoire().then(d => { if (d) demarrer(d); }).catch(() => {});
+}
+</script>
+</body>
+</html>
